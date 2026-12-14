@@ -1,0 +1,45 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_NAME:-sistema_estoque}
+    ports:
+      - "3307:3306" # acesso pelo Workbench (3306 já é usada pelo MySQL local)
+    volumes:
+      - dados_mysql:/var/lib/mysql # persistência dos dados do banco
+    networks:
+      - rede_estoque
+    healthcheck:
+      # -h 127.0.0.1 força conexão TCP: só responde quando o MySQL real está no ar
+      # (durante a inicialização ele roda um servidor temporário sem rede)
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DB_HOST: db # nome do serviço do banco na rede do compose
+      DB_PORT: 3306 # porta interna do container, não a 3307
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      DB_NAME: ${DB_NAME:-sistema_estoque}
+    depends_on:
+      db:
+        condition: service_healthy # espera o healthcheck do banco passar
+    networks:
+      - rede_estoque
+    restart: on-failure
+
+volumes:
+  dados_mysql:
+
+networks:
+  rede_estoque:
+    driver: bridge
